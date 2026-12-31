@@ -1,6 +1,6 @@
 [project]
 name = "trading-hypothesis-lab"
-version = "0.1.0"
+version = "1.0.0"
 description = "Autonomous research and validation pipeline: YouTube trading claims → tested against real market data via TradingView MCP → structured, traced reports."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -1,8 +1,18 @@
 # trading-hypothesis-lab
 
-![tests](https://github.com/rsipavan/TradingHypothesisLab/actions/workflows/test.yml/badge.svg)
+[![tests](https://github.com/rsipavan/TradingHypothesisLab/actions/workflows/test.yml/badge.svg)](https://github.com/rsipavan/TradingHypothesisLab/actions/workflows/test.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-3fb950)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/rsipavan/TradingHypothesisLab?color=58a6ff)](https://github.com/rsipavan/TradingHypothesisLab/releases)
+[![GitHub stars](https://img.shields.io/github/stars/rsipavan/TradingHypothesisLab?style=social)](https://github.com/rsipavan/TradingHypothesisLab/stargazers)
+
+<img src="docs/assets/hero.png" alt="trading-hypothesis-lab — give it a YouTube trading video and get an honest verdict: holds, fails, or untestable" width="100%">
 
 *Give it a YouTube trading video and it returns an honest verdict: transcript fetch → claim extraction → validation against real market data → `holds` / `fails` / `untestable`. It says `untestable` whenever the video doesn't actually make a checkable claim — which is most of the time.*
+
+**Jump to:** [Try it](#try-it) · [How it works](#how-it-works) · [The rigor checker](#the-rigor-checker--is-this-backtest-trustworthy) · [Examples](#examples) · [Docs](#docs)
+
+> **If this saves you from one overconfident trading video, [⭐ star the repo](https://github.com/rsipavan/TradingHypothesisLab/stargazers)** — that's how other people find it.
 
 I got tired of watching trading videos that confidently claim a strategy "works consistently" with nothing to back it up. So I built a system that checks.
 
@@ -184,18 +194,9 @@ Two static gates read the source (look-ahead, repainting). Then an empirical bat
 
 A Sonnet 4.6 deep review reads the source for the subtler issues a regex misses, and the final grade is reasoned **in context** — a scalper and a swing system don't get held to the same trade count.
 
-Real output — a Supertrend trend-follower on BTC:
+<img src="docs/assets/rigor-card.png" alt="Rigor checker scorecard: Likely overfit (31/100) — in-sample PF 2.54 collapses to OOS PF 0.66" width="100%">
 
-```
-Grade: Likely overfit (33/100) — the decisive factor is the out-of-sample collapse:
-in-sample PF 2.54 crashing to OOS PF 0.66 means it's a net loser on unseen data.
-
-G1 Look-ahead      PASS   no future-data access
-G2 Repainting      PASS   confirmed-bar evaluation
-G3 Sample          PASS   102 trades — enough to conclude
-D1 Out-of-sample   FAIL   in-sample PF 2.54 → OOS PF 0.66 — curve-fitting
-D5 Inverse-edge    PASS   inverse PF 0.05 — the directional edge is real, not a coin flip
-```
+*Real output — a Supertrend trend-follower on BTC. Full scorecard: [`examples/rigor_supertrend_btc_overfit/scorecard.md`](examples/rigor_supertrend_btc_overfit/scorecard.md).*
 
 It's honest about its own reach: the engine models the strategy's *inferred logic*, not the literal Pine on TradingView — every scorecard says so and reports the inference confidence. A strategy that maps to no known archetype, or fires too few trades, gets `not_assessed` on the affected checks, which caps the grade below *Robust*. You can't be rated robust on a check that never ran — the same epistemic floor as the rest of the repo.
 
@@ -340,6 +341,16 @@ Watchlists available with `--watchlist`:
 ## What this isn't
 
 No live trading. No exchange connections. No strategy library. No "AI finds profitable setups." Adding any of that would make this a worse repo, not a better one.
+
+---
+
+## Star this repo if…
+
+- you want trading YouTube claims checked against real data instead of vibes
+- you're building agents that should say "untestable" instead of hallucinating a number
+- you want more videos run through the pipeline — the corpus grows with every run
+
+**[⭐ Star TradingHypothesisLab](https://github.com/rsipavan/TradingHypothesisLab/stargazers)** · [Watch releases](https://github.com/rsipavan/TradingHypothesisLab/releases) · [Open an issue with a video to test](https://github.com/rsipavan/TradingHypothesisLab/issues/new)
 
 ---
 
