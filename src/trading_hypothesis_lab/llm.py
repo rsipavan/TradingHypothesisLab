@@ -22,6 +22,16 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+from pathlib import Path
+
+# Load .env from the repo root so every entry point (llm, card, autotrade) sees the
+# same backend settings even when it does not import config.py first.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+except Exception:  # pragma: no cover
+    pass
 
 _DEFAULT_TIMEOUT = 180  # seconds — extraction over a long transcript can take a bit
 
@@ -42,6 +52,8 @@ def available_backend() -> str | None:
         return "claude_cli" if _claude_cli_path() else None
     if forced == "anthropic":
         return "anthropic" if os.getenv("ANTHROPIC_API_KEY") else None
+    if forced == "deepseek":
+        return "deepseek" if os.getenv("DEEPSEEK_API_KEY") else None
     if forced == "gemini":
         return "gemini" if os.getenv("GEMINI_API_KEY") else None
     # auto-detect
@@ -49,6 +61,8 @@ def available_backend() -> str | None:
         return "claude_cli"
     if os.getenv("ANTHROPIC_API_KEY"):
         return "anthropic"
+    if os.getenv("DEEPSEEK_API_KEY"):
+        return "deepseek"
     if os.getenv("GEMINI_API_KEY"):
         return "gemini"
     return None
@@ -72,6 +86,8 @@ def complete(system: str, prompt: str, *, model: str | None = None, max_tokens: 
         return _complete_claude_cli(system, prompt, model=model, timeout=timeout)
     if backend == "anthropic":
         return _complete_anthropic(system, prompt, model=model, max_tokens=max_tokens)
+    if backend == "deepseek":
+        return _complete_deepseek(system, prompt, model=model, max_tokens=max_tokens, timeout=timeout)
     if backend == "gemini":
         return _complete_gemini(system, prompt, max_tokens=max_tokens)
     raise LlmUnavailable(f"unknown backend '{backend}'")  # pragma: no cover
@@ -156,6 +172,65 @@ def _complete_anthropic(system: str, prompt: str, *, model: str | None, max_toke
     if not text:
         raise LlmError("Anthropic API returned no text")
     return text
+
+
+# ---------------------------------------------------------------------------
+# backend: DeepSeek (OpenAI-compatible chat completions; official API or any
+# OpenAI-compatible gateway such as Experiential Labs via DEEPSEEK_BASE_URL)
+# ---------------------------------------------------------------------------
+
+
+def _deepseek_models(model: str | None) -> list[str]:
+    forced = model or os.getenv("DEEPSEEK_MODEL")
+    if forced:
+        return [forced]
+    base = (os.getenv("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").lower()
+    if "experiential" in base:
+        return ["deepseek-v4.1-flash-1214-uncensored", "deepseek-v4.1-flash-uncensored"]
+    if "openrouter" in base:
+        return ["deepseek/deepseek-chat", "deepseek/deepseek-r1"]
+    return ["deepseek-chat", "deepseek-reasoner"]
+
+
+def _complete_deepseek(system: str, prompt: str, *, model: str | None, max_tokens: int, timeout: int) -> str:
+    key = os.getenv("DEEPSEEK_API_KEY")
+    if not key:  # pragma: no cover - guarded
+        raise LlmUnavailable("DEEPSEEK_API_KEY not set")
+    base = (os.getenv("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").rstrip("/")
+    try:
+        import httpx
+    except ImportError as e:  # pragma: no cover
+        raise LlmUnavailable("httpx not installed (it is a core dependency)") from e
+    messages: list[dict[str, str]] = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    messages.append({"role": "user", "content": prompt})
+    last_err = ""
+    for model_name in _deepseek_models(model):
+        try:
+            r = httpx.post(
+                f"{base}/chat/completions",
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                json={"model": model_name, "messages": messages, "max_tokens": max_tokens},
+                timeout=timeout,
+            )
+        except Exception as e:  # noqa: BLE001
+            raise LlmError(f"DeepSeek API call failed: {e}") from e
+        if r.status_code in (400, 404):
+            # retired / unknown model name — try the next candidate
+            last_err = f"{r.status_code} {r.text[:200]}"
+            continue
+        if r.status_code >= 400:
+            raise LlmError(f"DeepSeek API call failed: {r.status_code} {r.text[:300]}")
+        try:
+            data = r.json()
+            text = (data["choices"][0]["message"].get("content") or "").strip()
+        except Exception as e:  # noqa: BLE001
+            raise LlmError(f"DeepSeek API returned an unexpected shape: {str(e)[:200]}") from e
+        if not text:
+            raise LlmError("DeepSeek API returned no text")
+        return text
+    raise LlmError(f"DeepSeek API call failed: {last_err}")
 
 
 # ---------------------------------------------------------------------------

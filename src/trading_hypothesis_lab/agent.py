@@ -37,6 +37,7 @@ from typing import Any
 import httpx
 
 MARKER = "<!-- thl-agent -->"
+REPLY_TO_RE = re.compile(r"<!-- thl-agent:reply-to:(\d+) -->")
 YT_RE = re.compile(
     r"https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?[^\s<>()\"']+|shorts/[A-Za-z0-9_-]{6,})|youtu\.be/[A-Za-z0-9_-]{6,})"
 )
@@ -175,8 +176,8 @@ def _shorten(text: str, n: int) -> str:
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
 
 
-def build_reply(report: dict, author: str, card_url: str | None, repo: str) -> str:
-    """Build the issue comment body from a report."""
+def build_reply(report: dict, author: str, card_url: str | None, repo: str, trade: dict | None = None, reply_to: int | str | None = None) -> str:
+    """Build the issue comment body from a report (and optional auto-trade record)."""
     verdict = str(report.get("verdict_overall") or "error").lower()
     findings = report.get("findings") or []
     main = findings[0] if findings else {}
@@ -190,11 +191,18 @@ def build_reply(report: dict, author: str, card_url: str | None, repo: str) -> s
         data_line = str(v["result"])
 
     icon = {"holds": "✅", "fails": "❌", "partial": "🟡", "untestable": "🟡", "error": "⚪"}.get(verdict, "⚪")
-    lines = [MARKER, f"**Verdict: {icon} `{verdict.upper()}`** — {_shorten(reason, 240)}", ""]
+    header = f"{MARKER}<!-- thl-agent:reply-to:{reply_to} -->" if reply_to is not None else MARKER
+    lines = [header, f"**Verdict: {icon} `{verdict.upper()}`** — {_shorten(reason, 240)}", ""]
     if claim:
         lines += [f"> {_shorten(claim, 320)}", ""]
     if data_line:
         lines += [f"**Data:** {_shorten(data_line, 300)}", ""]
+    if trade is not None:
+        from .autotrade import format_trade_line
+
+        tline = format_trade_line(trade)
+        if tline:
+            lines += [tline, ""]
     if card_url:
         lines += [f"![verdict card]({card_url})", ""]
     lines += [
@@ -204,9 +212,10 @@ def build_reply(report: dict, author: str, card_url: str | None, repo: str) -> s
     return "\n".join(lines)
 
 
-def build_failure_reply(url: str, author: str, err: str, repo: str) -> str:
+def build_failure_reply(url: str, author: str, err: str, repo: str, reply_to: int | str | None = None) -> str:
+    header = f"{MARKER}<!-- thl-agent:reply-to:{reply_to} -->" if reply_to is not None else MARKER
     return (
-        f"{MARKER}\n**Could not process** {url} — {_shorten(err, 200)}\n\n"
+        f"{header}\n**Could not process** {url} — {_shorten(err, 200)}\n\n"
         f"_Ran automatically on @{author}'s video link. Most common cause: the video has no transcripts enabled, "
         f"or the pipeline backend is not configured. Try a different public video with captions._\n"
         f"Code & method: https://github.com/{repo}#readme"
@@ -226,13 +235,18 @@ def process_once(gh: GitHub, args: argparse.Namespace, state: dict) -> int:
         except Exception as e:  # noqa: BLE001
             print(f"[agent] cannot list comments for issue #{issue}: {e}", file=sys.stderr)
             continue
+        replied_to: set[str] = set()
+        for c in comments:
+            for m in REPLY_TO_RE.finditer(c.get("body") or ""):
+                replied_to.add(m.group(1))
         for c in comments:
             body = c.get("body") or ""
             if MARKER in body:
                 continue
-            key = f"{issue}:{c.get('id')}"
+            cid = str(c.get("id"))
+            key = f"{issue}:{cid}"
             urls = find_youtube_urls(body)
-            if not urls or key in processed:
+            if not urls or key in processed or cid in replied_to:
                 continue
             author = (c.get("user") or {}).get("login") or "someone"
             for url in urls:
@@ -241,7 +255,7 @@ def process_once(gh: GitHub, args: argparse.Namespace, state: dict) -> int:
                 if run_dir is None:
                     fail_msg = (err or out or f"pipeline exited {rc}").strip().splitlines()
                     fail_msg = fail_msg[-1] if fail_msg else f"pipeline exited {rc}"
-                    reply = build_failure_reply(url, author, fail_msg, gh.repo)
+                    reply = build_failure_reply(url, author, fail_msg, gh.repo, reply_to=cid)
                     print(f"[agent] pipeline failed: {fail_msg}", flush=True)
                 else:
                     report = json.loads((run_dir / "report.json").read_text(encoding="utf-8"))
@@ -256,7 +270,16 @@ def process_once(gh: GitHub, args: argparse.Namespace, state: dict) -> int:
                         card_url = gh.upload_file(card_path, buf.getvalue(), f"verdict card: {report.get('run_id', run_dir.name)}")
                     except Exception as e:  # noqa: BLE001
                         print(f"[agent] card/upload failed (continuing without image): {e}", file=sys.stderr)
-                    reply = build_reply(report, author, card_url, gh.repo)
+                    trade = None
+                    if getattr(args, "autotrade", False):
+                        try:
+                            from .autotrade import plan_and_execute
+
+                            trade = plan_and_execute(report, qty=getattr(args, "trade_qty", 1))
+                            print(f"[agent] autotrade: {trade.get('action')} {trade.get('reason', '')[:80]}", flush=True)
+                        except Exception as e:  # noqa: BLE001
+                            print(f"[agent] autotrade failed: {e}", file=sys.stderr)
+                    reply = build_reply(report, author, card_url, gh.repo, trade=trade, reply_to=cid)
                     print(f"[agent] verdict: {report.get('verdict_overall')} (run {run_dir.name})", flush=True)
                 if args.dry_run:
                     print("---- planned reply ----\n" + reply + "\n-----------------------", flush=True)
@@ -283,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--watch", action="store_true", help="keep polling")
     ap.add_argument("--interval", type=int, default=300, help="seconds between polls with --watch (default 300)")
     ap.add_argument("--timeout", type=int, default=1800, help="pipeline timeout in seconds per video")
+    ap.add_argument("--autotrade", action="store_true", help="if a video's claim verdict is `holds`, place a paper trade (Alpaca paper if keys set, else simulated)")
+    ap.add_argument("--trade-qty", type=int, default=1, help="quantity per auto-trade (default 1)")
     ap.add_argument("--dry-run", action="store_true", help="run the pipeline and print replies; do not touch GitHub")
     args = ap.parse_args(argv)
     args.issue = args.issue or [5]

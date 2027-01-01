@@ -358,6 +358,21 @@ python -m trading_hypothesis_lab.card examples/06_orb_pine_strategy_backtest/rep
 - In CI, the workflow [`.github/workflows/video-requests.yml`](.github/workflows/video-requests.yml) runs the agent on every new comment on issue #5 (add an `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` repository secret for claim extraction; without the TradingView MCP validation comes back `untestable — MCP not configured`).
 - **Try it:** [issue #5 — drop a trading video](https://github.com/rsipavan/TradingHypothesisLab/issues/5) and the agent replies with a verdict.
 
+### Auto-trader — a `holds` verdict becomes a paper trade
+
+The agent can trade the only thing worth trading: a claim the data actually supported. `autotrade.py` asks the LLM to extract an order plan from a `holds` report (instrument, side, optional stop/target — it never invents levels), then sends a bracket order to **Alpaca paper** trading when `ALPACA_API_KEY` / `ALPACA_SECRET_KEY` are set, or records a simulated order in `runs/paper_trades.jsonl` when they are not. Non-`holds` verdicts are deterministic `no_trade` — same "cannot answer" rule as everywhere else.
+
+```bash
+python -m trading_hypothesis_lab.autotrade examples/08_spy_200sma_support_holds/report.json
+python -m trading_hypothesis_lab.agent --issue 5 --once --autotrade   # trade any `holds` reply it posts
+```
+
+Add `--autotrade` to the agent and every `holds` verdict it posts also lists the paper trade (or why it did not trade). The default Alpaca base URL is the paper endpoint; live trading is opt-in via `ALPACA_BASE_URL`.
+
+### LLM backends
+
+`claude` CLI (default) → `ANTHROPIC_API_KEY` → `DEEPSEEK_API_KEY` → `GEMINI_API_KEY`; force one with `AGENT_RESEARCH_LAB_LLM=deepseek|anthropic|gemini|claude_cli`. DeepSeek is OpenAI-compatible: point `DEEPSEEK_BASE_URL` at `https://api.deepseek.com/v1` (default, `deepseek-chat`) or any compatible gateway (e.g. Experiential Labs with `DEEPSEEK_MODEL=deepseek-v4.1-flash-1214-uncensored`). Retired model names fall back automatically for both DeepSeek and Gemini.
+
 ---
 
 ## What this isn't

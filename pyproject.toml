@@ -36,6 +36,7 @@ dev = ["pytest>=8.0", "ruff>=0.6"]
 trading-hypothesis-lab = "trading_hypothesis_lab.orchestrate:main"
 trading-hypothesis-lab-card = "trading_hypothesis_lab.card:main"
 trading-hypothesis-lab-agent = "trading_hypothesis_lab.agent:main"
+trading-hypothesis-lab-autotrade = "trading_hypothesis_lab.autotrade:main"
 
 [build-system]
 requires = ["setuptools>=68"]

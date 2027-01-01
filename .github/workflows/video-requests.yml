@@ -27,12 +27,16 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        run: pip install -e ".[anthropic,gemini]"
+        run: pip install -e ".[anthropic,gemini,transcript]"
 
       - name: Run agent (one pass)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AGENT_RESEARCH_LAB_LLM: ${{ vars.AGENT_RESEARCH_LAB_LLM }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ vars.DEEPSEEK_BASE_URL }}
+          DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-        run: python -m trading_hypothesis_lab.agent --repo "${{ github.repository }}" --issue 5 --once --state runs/agent_state.json
+        run: python -m trading_hypothesis_lab.agent --repo "${{ github.repository }}" --issue 5 --once --state runs/agent_state.json --autotrade
