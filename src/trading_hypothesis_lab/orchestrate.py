@@ -194,6 +194,7 @@ def process(
             vr = pine_mod.run(
                 claim, transcript, summary, config, mcp,
                 out_dir=run_dir, cached_script=cached,
+                timeframes_override=timeframes_override,
             )
             runs.append(vr)
             trace.append(TraceEvent(

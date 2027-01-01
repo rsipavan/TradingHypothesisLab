@@ -149,16 +149,19 @@ class GitHub:
 
 # --------------------------------------------------------------------------- pipeline
 
-def run_pipeline(url: str, repo_root: Path, timeout: int = 1800) -> tuple[int, str, str, Path | None]:
+def run_pipeline(url: str, repo_root: Path, timeout: int = 1800, timeframe: str | None = "1") -> tuple[int, str, str, Path | None]:
     """Run the orchestrate pipeline for one URL. Returns (returncode, stdout, stderr, run_dir)."""
     runs_dir = repo_root / "runs"
     runs_dir.mkdir(parents=True, exist_ok=True)
     before = {p.name for p in runs_dir.iterdir() if p.is_dir()}
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8:replace")
+    cmd = [sys.executable, "-m", "trading_hypothesis_lab.orchestrate", url]
+    if timeframe:
+        cmd += ["--timeframe", timeframe]
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "trading_hypothesis_lab.orchestrate", url],
+            cmd,
             cwd=str(repo_root), capture_output=True, text=True, timeout=timeout, env=env,
             encoding="utf-8", errors="replace",
         )
@@ -251,7 +254,7 @@ def process_once(gh: GitHub, args: argparse.Namespace, state: dict) -> int:
             author = (c.get("user") or {}).get("login") or "someone"
             for url in urls:
                 print(f"[agent] new video from @{author} on #{issue}: {url}", flush=True)
-                rc, out, err, run_dir = run_pipeline(url, REPO_ROOT, timeout=args.timeout)
+                rc, out, err, run_dir = run_pipeline(url, REPO_ROOT, timeout=args.timeout, timeframe=getattr(args, "timeframe", "1"))
                 if run_dir is None:
                     fail_msg = (err or out or f"pipeline exited {rc}").strip().splitlines()
                     fail_msg = fail_msg[-1] if fail_msg else f"pipeline exited {rc}"
@@ -306,11 +309,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--watch", action="store_true", help="keep polling")
     ap.add_argument("--interval", type=int, default=300, help="seconds between polls with --watch (default 300)")
     ap.add_argument("--timeout", type=int, default=1800, help="pipeline timeout in seconds per video")
+    ap.add_argument("--timeframe", default="1", help="force this analysis timeframe for every claim (default 1 = 1-minute; use 'auto' to respect the claim/config)")
     ap.add_argument("--autotrade", action="store_true", help="if a video's claim verdict is `holds`, place a paper trade (Alpaca paper if keys set, else simulated)")
     ap.add_argument("--trade-qty", type=int, default=1, help="quantity per auto-trade (default 1)")
     ap.add_argument("--dry-run", action="store_true", help="run the pipeline and print replies; do not touch GitHub")
     args = ap.parse_args(argv)
     args.issue = args.issue or [5]
+    if str(args.timeframe).strip().lower() in ("auto", "", "claim"):
+        args.timeframe = None
 
     token = get_token()
     if not token and not args.dry_run:

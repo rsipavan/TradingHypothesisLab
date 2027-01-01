@@ -50,6 +50,7 @@ def run(
     *,
     out_dir: Path | None = None,
     cached_script: str | None = None,
+    timeframes_override: list[str] | None = None,
 ) -> ValidationRun:
     """Synthesize, compile, and backtest a Pine Script strategy for `claim`.
 
@@ -60,7 +61,9 @@ def run(
     directly. Used when a previous run already produced a good script for this claim.
     """
     instrument = claim.instrument or "SPY"
-    timeframe = claim.timeframe or "1D"
+    # CLI/agent --timeframe override wins over the claim's stated timeframe, so
+    # "always analyze on 1-minute bars" covers strategy backtests too.
+    timeframe = (timeframes_override[0] if timeframes_override else None) or claim.timeframe or "1D"
 
     # A claim whose "instrument" is actually a multi-asset basket (e.g. a 10-symbol
     # portfolio) cannot be reproduced on the strategy tester, which backtests ONE symbol
@@ -309,6 +312,11 @@ def _synthesize(
         "     so no future higher-timeframe data leaks in. NEVER use barmerge.lookahead_on.\n"
         "   - Do NOT set calc_on_every_tick=true; leave it default so historical and realtime "
         "     behave identically and signals do not repaint.\n"
+        "   - NEXT-CANDLE EXECUTION: signals are evaluated on bar close and market orders fill on "
+        "     the NEXT bar's open (TradingView's default for strategy.entry/strategy.exit called "
+        "     when the signal bar closes). Never fill on the signal bar's close and never use "
+        "     bar close of the entry bar to decide the fill. This applies on every timeframe, "
+        "     including 1-minute.\n"
         "7. Model realistic costs in the strategy() header: commission_type, commission_value, "
         "   and slippage — the backtest must not be frictionless.\n"
         "8. Output ONLY the Pine Script code — no markdown fences, no explanation text\n"

@@ -17,8 +17,8 @@ test_types:
 
 # Defaults applied when the video doesn't specify.
 defaults:
-  timeframe: "D"                                # used if a claim doesn't name a timeframe
-  test_timeframes: ["60", "240", "D", "W"]    # 1H, 4H, Daily, Weekly — multi-tf evidence beats single-tf cherry-pick. If the claim specifies a timeframe, that one is used INSTEAD of this list.
+  timeframe: "1"                                # 1-minute analysis by default (used if a claim doesn't name a timeframe)
+  test_timeframes: ["1"]                        # analyze on the 1-minute timeframe only. Multi-tf default was ["60","240","D","W"].
   lookback_days: 3000                    # how far back to pull data for a range check
   symbol_fallback: null                 # if a claim names no instrument, no fallback — mark untestable
 

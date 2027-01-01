@@ -353,6 +353,7 @@ python -m trading_hypothesis_lab.agent --issue 5 --watch --interval 300
 python -m trading_hypothesis_lab.card examples/06_orb_pine_strategy_backtest/report.json -o card.png
 ```
 
+- **1-minute analysis by default:** the agent forces `--timeframe 1` on every claim (config `defaults.timeframe: "1"`, `test_timeframes: ["1"]`). Strategy backtests also run on 1-minute bars, and synthesized Pine strategies are instructed to fill on the **next candle's open** (signals on bar close, never on the signal bar's close; no `calc_on_every_tick`, no `lookahead_on`). Pass `--timeframe auto` to respect the claim's own timeframe, or `--timeframe 5` / `--timeframe 1,5,15` to choose.
 - `--dry-run` runs the pipeline and prints the reply without posting anything.
 - The agent skips its own comments (`<!-- thl-agent -->`), dedupes in `runs/agent_state.json`, uploads each card to `verdicts/<run_id>.png`, and replies in the comment thread.
 - In CI, the workflow [`.github/workflows/video-requests.yml`](.github/workflows/video-requests.yml) runs the agent on every new comment on issue #5 (add an `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` repository secret for claim extraction; without the TradingView MCP validation comes back `untestable — MCP not configured`).
