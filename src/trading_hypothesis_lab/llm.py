@@ -181,9 +181,12 @@ def _complete_anthropic(system: str, prompt: str, *, model: str | None, max_toke
 
 
 def _deepseek_models(model: str | None) -> list[str]:
-    forced = model or os.getenv("DEEPSEEK_MODEL")
-    if forced:
-        return [forced]
+    # The pipeline passes Anthropic-style per-step model names (e.g.
+    # "claude-haiku-4-5-..."). Only treat a model name as a DeepSeek model if it
+    # actually names one; otherwise fall back to DEEPSEEK_MODEL / defaults.
+    for candidate in (model, os.getenv("DEEPSEEK_MODEL")):
+        if candidate and "deepseek" in candidate.lower():
+            return [candidate]
     base = (os.getenv("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").lower()
     if "experiential" in base:
         return ["deepseek-v4.1-flash-1214-uncensored", "deepseek-v4.1-flash-uncensored"]
