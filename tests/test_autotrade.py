@@ -55,6 +55,22 @@ def test_planner_garbage_or_non_directional_no_trade():
     assert plan["tradeable"] is False and "directional" in plan["reason"]
 
 
+def test_position_monitor_closes_expired_time_exit(tmp_path, monkeypatch):
+    import time as _time
+
+    monkeypatch.delenv("ALPACA_API_KEY", raising=False)
+    monkeypatch.delenv("ALPACA_SECRET_KEY", raising=False)
+    log = tmp_path / "trades.jsonl"
+    old = {"ts": "2020-01-01T00:00:00Z", "plan": {"instrument": "SPY", "side": "buy", "time_exit_days": 10}, "qty": 1, "action": "simulated"}
+    recent = {"ts": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()), "plan": {"instrument": "QQQ", "side": "buy", "time_exit_days": 10}, "qty": 1, "action": "simulated"}
+    no_exit = {"ts": "2020-01-01T00:00:00Z", "plan": {"instrument": "IWM", "side": "buy", "time_exit_days": None}, "qty": 1, "action": "simulated"}
+    log.write_text("\n".join(json.dumps(r) for r in (old, recent, no_exit)) + "\n", encoding="utf-8")
+    closes = autotrade.manage(log_path=log)
+    assert len(closes) == 1 and closes[0]["symbol"] == "SPY" and closes[0]["action"] == "simulated_close"
+    assert "time_exit" in closes[0]["reason"]
+    assert autotrade.manage(log_path=log) == []  # idempotent
+
+
 def test_format_trade_line():
     line = autotrade.format_trade_line({"action": "simulated", "qty": 1, "status": "recorded", "plan": {"side": "buy", "instrument": "SPY", "stop_loss": 400, "take_profit": 600}})
     assert "BUY 1 SPY" in line and "stop 400" in line

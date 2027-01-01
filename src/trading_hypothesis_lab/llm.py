@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 # Load .env from the repo root so every entry point (llm, card, autotrade) sees the
 # same backend settings even when it does not import config.py first.
@@ -209,14 +210,29 @@ def _complete_deepseek(system: str, prompt: str, *, model: str | None, max_token
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
     last_err = ""
+    # Reasoning modes can burn the whole token budget on reasoning_content, leaving
+    # empty content on long prompts (code synthesis). Default to thinking off; set
+    # DEEPSEEK_THINKING=on to keep it.
+    thinking = os.getenv("DEEPSEEK_THINKING", "off").strip().lower() in ("on", "1", "true", "yes")
+    extra: dict[str, Any] = {} if thinking else {"enable_thinking": False}
     for model_name in _deepseek_models(model):
         try:
+            payload = {"model": model_name, "messages": messages, "max_tokens": max_tokens, **extra}
             r = httpx.post(
                 f"{base}/chat/completions",
                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                json={"model": model_name, "messages": messages, "max_tokens": max_tokens},
+                json=payload,
                 timeout=timeout,
             )
+            if r.status_code == 400 and extra and "thinking" in r.text.lower():
+                # gateway doesn't know enable_thinking — retry plain
+                extra = {}
+                r = httpx.post(
+                    f"{base}/chat/completions",
+                    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                    json={"model": model_name, "messages": messages, "max_tokens": max_tokens},
+                    timeout=timeout,
+                )
         except Exception as e:  # noqa: BLE001
             raise LlmError(f"DeepSeek API call failed: {e}") from e
         if r.status_code in (400, 404):
@@ -227,11 +243,32 @@ def _complete_deepseek(system: str, prompt: str, *, model: str | None, max_token
             raise LlmError(f"DeepSeek API call failed: {r.status_code} {r.text[:300]}")
         try:
             data = r.json()
-            text = (data["choices"][0]["message"].get("content") or "").strip()
+            choice = data["choices"][0]
+            text = (choice["message"].get("content") or "").strip()
         except Exception as e:  # noqa: BLE001
             raise LlmError(f"DeepSeek API returned an unexpected shape: {str(e)[:200]}") from e
         if not text:
-            raise LlmError("DeepSeek API returned no text")
+            # Reasoning models can spend the whole max_tokens budget on reasoning_content
+            # and return empty content (finish_reason=length). Retry once with a bigger
+            # budget before giving up.
+            finish = choice.get("finish_reason")
+            if max_tokens and max_tokens < 16000:
+                bigger = min(16000, max(max_tokens * 2, 8000))
+                try:
+                    r2 = httpx.post(
+                        f"{base}/chat/completions",
+                        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                        json={"model": model_name, "messages": messages, "max_tokens": bigger},
+                        timeout=timeout,
+                    )
+                    if r2.status_code < 400:
+                        d2 = r2.json()
+                        c2 = d2["choices"][0]["message"].get("content") or ""
+                        if c2.strip():
+                            return c2.strip()
+                except Exception:  # noqa: BLE001
+                    pass
+            raise LlmError(f"DeepSeek API returned no text (finish_reason={finish})")
         return text
     raise LlmError(f"DeepSeek API call failed: {last_err}")
 

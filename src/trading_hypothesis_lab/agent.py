@@ -327,6 +327,15 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[agent] watching {args.repo} issue(s) {args.issue} | dry_run={args.dry_run} | state={args.state}", flush=True)
     while True:
+        if getattr(args, "autotrade", False):
+            try:
+                from .autotrade import manage
+
+                closed = manage()
+                if closed:
+                    print(f"[agent] position monitor closed {len(closed)} paper trade(s): {[c.get('symbol') for c in closed]}", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"[agent] position monitor error: {e}", file=sys.stderr)
         n = process_once(gh, args, state)
         print(f"[agent] pass complete — handled {n} new video(s)", flush=True)
         if args.once or not args.watch:

@@ -208,6 +208,78 @@ def plan_and_execute(report: dict, *, qty: int = 1, dry_run: bool = False, compl
     return execute(plan, qty=qty, dry_run=dry_run, log_path=log_path)
 
 
+def _calendar_days(trading_days: int) -> int:
+    """Rough conversion of trading days to calendar days (5 trading ≈ 7 calendar)."""
+    return trading_days + 2 * ((trading_days + 4) // 5)
+
+
+def manage(now: float | None = None, log_path: Path | None = None) -> list[dict]:
+    """Position monitor: time-close paper trades whose `time_exit_days` has elapsed.
+
+    Simulated records (no Alpaca keys) get a `simulated_close` record appended to the
+    log. Alpaca positions get a DELETE /v2/positions/{symbol} (paper endpoint by
+    default). Never raises; returns the list of close records.
+    """
+    import calendar
+
+    now = time.time() if now is None else now
+    path = log_path or PAPER_TRADES
+    if not path.exists():
+        return []
+    closes: list[dict] = []
+    try:
+        lines = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    except Exception:  # noqa: BLE001
+        return []
+    keys = _alpaca_keys()
+
+    # existing closes keyed by (ref_ts, symbol)
+    closed = {(r.get("ref_ts"), r.get("symbol")) for r in lines if r.get("action") == "simulated_close"}
+    for rec in lines:
+        plan = rec.get("plan") or {}
+        if rec.get("action") not in ("simulated", "paper_order", "live_order"):
+            continue
+        days = plan.get("time_exit_days")
+        if not days:
+            continue
+        try:
+            ts = calendar.timegm(time.strptime(str(rec.get("ts")), "%Y-%m-%dT%H:%M:%SZ"))
+        except Exception:  # noqa: BLE001
+            continue
+        deadline = ts + _calendar_days(int(days)) * 86400
+        if now < deadline:
+            continue
+        sym = plan.get("instrument")
+        close = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+            "action": "simulated_close" if rec.get("action") == "simulated" else "broker_close",
+            "symbol": sym, "ref_ts": rec.get("ts"), "reason": f"time_exit after {days} trading days",
+        }
+        if rec.get("action") == "simulated":
+            if (rec.get("ts"), sym) in closed:
+                continue
+            closes.append(close)
+        else:
+            # broker position: try to flatten it
+            if keys:
+                try:
+                    base = (os.getenv("ALPACA_BASE_URL") or ALPACA_PAPER).rstrip("/")
+                    r = httpx.delete(
+                        f"{base}/v2/positions/{sym}",
+                        headers={"APCA-API-KEY-ID": keys[0], "APCA-API-SECRET-KEY": keys[1]},
+                        timeout=30,
+                    )
+                    close["status"] = "closed" if r.status_code < 400 else "close_failed"
+                except Exception as e:  # noqa: BLE001
+                    close["status"] = f"close_error: {str(e)[:120]}"
+            closes.append(close)
+    if closes:
+        with path.open("a", encoding="utf-8") as f:
+            for c in closes:
+                f.write(json.dumps(c, ensure_ascii=False) + "\n")
+    return closes
+
+
 def format_trade_line(trade: dict | None) -> str:
     """Short markdown line for the agent reply."""
     if not trade:
@@ -229,10 +301,17 @@ def format_trade_line(trade: dict | None) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Turn a `holds` report into a paper trade (Alpaca paper, or local simulation without keys)")
-    ap.add_argument("report", help="path to report.json")
     ap.add_argument("--qty", type=int, default=1, help="share/contract quantity (default 1)")
     ap.add_argument("--dry-run", action="store_true", help="build the order but do not send/log it")
+    ap.add_argument("--manage", action="store_true", help="position monitor: close open paper trades whose time_exit_days elapsed")
+    ap.add_argument("report", nargs="?", help="path to report.json (not needed with --manage)")
     args = ap.parse_args(argv)
+    if args.manage:
+        closed = manage()
+        print(json.dumps({"managed": len(closed), "closes": closed}, indent=2, ensure_ascii=False))
+        return 0
+    if not args.report:
+        ap.error("report is required unless --manage is used")
     report_path = Path(args.report)
     if not report_path.exists():
         print(f"[error] report not found: {report_path}", file=sys.stderr)

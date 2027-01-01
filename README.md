@@ -67,7 +67,7 @@ Once installed, run `claude` once to authenticate with your Anthropic account. N
 
 **YouTube transcripts** — the pipeline pulls captions from YouTube via `youtube-transcript-api`. This works on any video that has transcripts enabled (auto-generated or manual). If the timedtext endpoint returns an empty response (YouTube intermittently blocks it), the pipeline falls back to **yt-dlp** subtitles when installed — `pip install 'trading-hypothesis-lab[transcript]'`. If a video has transcripts disabled, the run returns `untestable — no transcript available` and stops. Most trading tutorial videos have auto-captions.
 
-**TradingView Desktop + MCP** *(optional — indicator/level claims validate without it)* — when the MCP is configured, OHLCV and strategy-tester runs come from TradingView. When it is not, indicator and level claims (including moving-average claims like "closes within 1% above the 200-day SMA → higher 10 bars later") fall back to **free Yahoo OHLCV** via `freedata` — no subscription needed. Intraday history is capped by Yahoo (1m ≈ 7 days), so 1-minute runs see ~1 week of bars and the report says so in its caveats. Strategy (Pine) backtests still need the MCP to compile and run; without it they return `untestable — MCP not configured`. To enable live validation:
+**TradingView Desktop + MCP** *(optional — indicator/level claims validate without it)* — when the MCP is configured, OHLCV and strategy-tester runs come from TradingView. When it is not, indicator and level claims (including moving-average claims like "closes within 1% above the 200-day SMA → higher 10 bars later") fall back to **free Yahoo OHLCV** via `freedata` — no subscription needed. Intraday history is capped by Yahoo (1m ≈ 7 days), so 1-minute runs see ~1 week of bars and the report says so in its caveats. Strategy (Pine) backtests also work without the MCP: the synthesized strategy is mapped to a modelled archetype and backtested in the lookahead-free Python engine on free OHLCV (next-bar-open fills, commission + slippage modelled) — the scorecard/report says it is a model of the logic, not literal Pine on TradingView. To enable live validation:
 
 1. Install [TradingView Desktop](https://www.tradingview.com/desktop/) and open it
 2. Enable remote debugging: launch TradingView with `--remote-debugging-port=9222` (or set it in the app's launch options)
@@ -369,6 +369,8 @@ python -m trading_hypothesis_lab.agent --issue 5 --once --autotrade   # trade an
 ```
 
 Add `--autotrade` to the agent and every `holds` verdict it posts also lists the paper trade (or why it did not trade). The default Alpaca base URL is the paper endpoint; live trading is opt-in via `ALPACA_BASE_URL`.
+
+**Position monitor:** with `--autotrade` the agent also closes open paper trades whose `time_exit_days` has elapsed on each pass (`python -m trading_hypothesis_lab.autotrade --manage` runs it standalone). Simulated trades get a `simulated_close` record; Alpaca positions get flattened via `DELETE /v2/positions/{symbol}`.
 
 ### LLM backends
 

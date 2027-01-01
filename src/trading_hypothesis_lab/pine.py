@@ -97,6 +97,13 @@ def run(
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / f"draft_synthesis_{claim.id}.pine").write_text(script, encoding="utf-8")
 
+    # TradingView-free path: when no MCP is configured, model the synthesized strategy's
+    # archetype and backtest it in the lookahead-free Python engine on free Yahoo OHLCV
+    # (the same engine the rigor checker uses). Signals are evaluated on bar close and
+    # filled at the next bar's open; no TradingView subscription required.
+    if not (config.tradingview_mcp_url or config.tradingview_mcp_cmd):
+        return _free_engine_backtest(claim, script, instrument, timeframe, config, out_dir)
+
     # Clear existing chart studies before loading the strategy. Free TradingView
     # accounts have an indicator cap (~3 studies). If prior studies are on the chart,
     # pine_smart_compile will succeed (no errors) but the strategy won't appear —
@@ -261,6 +268,104 @@ def run(
         caveats=[
             "strategy tester results depend on the instrument, date range, and default capital settings in TradingView",
             "no slippage or commission modeled unless the Pine script includes them",
+            "past performance does not predict future results",
+        ],
+        strategy_backtest=metrics,
+        pine_script_path=pine_path,
+    )
+
+
+def _free_engine_backtest(
+    claim: Claim,
+    script: str,
+    instrument: str,
+    timeframe: str,
+    config: Config,
+    out_dir: Path | None,
+) -> ValidationRun:
+    """TradingView-free strategy backtest: infer the archetype, re-implement it in the
+    lookahead-free Python engine, backtest on free Yahoo OHLCV (next-bar-open fills)."""
+    pine_path: str | None = None
+    if out_dir is not None:
+        try:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            fp = out_dir / f"strategy_{claim.id}.pine"
+            fp.write_text(script, encoding="utf-8")
+            pine_path = str(fp.resolve())
+        except Exception:  # noqa: BLE001
+            pine_path = None
+    try:
+        from . import backtest as bt
+        from . import freedata
+
+        spec = bt.infer_spec(script, config)
+        if not getattr(spec, "supported", False) or spec.archetype == "custom":
+            return ValidationRun(
+                claim_id=claim.id, test_type="strategy_backtest", timeframe=timeframe, status="insufficient_data",
+                tradingview_query=f"{instrument} {timeframe} (free engine)",
+                data_summary="free engine could not map the synthesized strategy to a modelled archetype",
+                occurrences=0, hit_rate=None,
+                result="strategy maps to no modelled archetype — no free-data backtest possible",
+                caveats=["the Python engine models 7 known strategy archetypes; this one fits none"],
+                pine_script_path=pine_path,
+            )
+        df = freedata.fetch_ohlcv(instrument, timeframe)
+        if df is None or len(df) < 30:
+            return ValidationRun(
+                claim_id=claim.id, test_type="strategy_backtest", timeframe=timeframe, status="insufficient_data",
+                tradingview_query=f"{instrument} {timeframe} (free engine)",
+                data_summary=f"no free OHLCV available for {instrument} at {timeframe}",
+                occurrences=0, hit_rate=None,
+                result=f"no free Yahoo OHLCV for {instrument} at {timeframe}",
+                caveats=["Yahoo intraday history is capped (1m ≈ 7 days a rolling window)"],
+                pine_script_path=pine_path,
+            )
+        m = bt.run_backtest(
+            spec, df, commission_pct=0.0005, slippage_pct=0.0002,
+            bar_minutes=bt.bar_minutes_for(timeframe),
+        )
+    except Exception as e:  # noqa: BLE001
+        return ValidationRun(
+            claim_id=claim.id, test_type="strategy_backtest", timeframe=timeframe, status="error",
+            tradingview_query=f"{instrument} {timeframe} (free engine)", data_summary="",
+            occurrences=None, hit_rate=None,
+            result=f"free-engine backtest failed: {str(e)[:200]}", caveats=[],
+            error=str(e)[:200], pine_script_path=pine_path,
+        )
+    if m is None:
+        return ValidationRun(
+            claim_id=claim.id, test_type="strategy_backtest", timeframe=timeframe, status="insufficient_data",
+            tradingview_query=f"{instrument} {timeframe} (free engine)",
+            data_summary=f"free engine ({spec.archetype}) produced no trades on {instrument} {timeframe} ({len(df)} bars)",
+            occurrences=0, hit_rate=None,
+            result=f"strategy produced no trades on {instrument} {timeframe} in the available free history",
+            caveats=["no trades means the entry conditions did not occur in the available window"],
+            pine_script_path=pine_path,
+        )
+    metrics = StrategyBacktestMetrics(
+        net_profit=m.net_profit, gross_profit=m.gross_profit, total_trades=m.total_trades,
+        winning_trades=m.winning_trades, win_rate=m.win_rate, max_drawdown=m.max_drawdown,
+        profit_factor=m.profit_factor, pine_script_path=pine_path,
+    )
+    win_rate_pct = f"{metrics.win_rate:.0%}"
+    return ValidationRun(
+        claim_id=claim.id, test_type="strategy_backtest", timeframe=timeframe, status="ok",
+        tradingview_query=f"{instrument} {timeframe} free engine — modelled '{spec.archetype}' archetype",
+        data_summary=(
+            f"{instrument} {timeframe} (free engine, {len(df)} bars, archetype '{spec.archetype}'): "
+            f"{metrics.total_trades} trades, {win_rate_pct} win rate, net {metrics.net_profit:+.2f}, "
+            f"max drawdown {metrics.max_drawdown:.2f}, PF {metrics.profit_factor:.2f}"
+        ),
+        occurrences=metrics.total_trades, hit_rate=metrics.win_rate,
+        result=(
+            f"{metrics.winning_trades}/{metrics.total_trades} trades won ({win_rate_pct}); "
+            f"net profit {metrics.net_profit:+.2f}; profit factor {metrics.profit_factor:.2f}"
+        ),
+        caveats=[
+            f"free-engine result: the strategy's logic was modelled as the '{spec.archetype}' archetype "
+            f"(inference confidence {getattr(spec, 'confidence', 0):.0%}) on free Yahoo OHLCV — not literal Pine on TradingView",
+            f"last {len(df)} bars at {timeframe}; Yahoo intraday caps apply (1m ≈ 7 days)",
+            "commission 0.05% and slippage 0.02% per side modelled; next-bar-open fills, no look-ahead",
             "past performance does not predict future results",
         ],
         strategy_backtest=metrics,
