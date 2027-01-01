@@ -356,6 +356,7 @@ No live trading. No exchange connections. No strategy library. No "AI finds prof
 
 ## Docs
 
+- [`paper/Untestable-as-a-First-Class-Verdict.pdf`](paper/Untestable-as-a-First-Class-Verdict.pdf) — **working paper (preprint, 8 pages)** — the architecture, the eight-video study, and the rigor checker written up for an academic audience
 - [`docs/REASONING.md`](docs/REASONING.md) — **start here** — why "untestable" is a first-class verdict, the design choice that defines this system
 - [`docs/rigor_rubric.md`](docs/rigor_rubric.md) — the rigor checker's full rubric: gates, scored dimensions, and how the TradingView-independent engine runs
 - [`docs/decision_logic.md`](docs/decision_logic.md) — how the system decides what counts as a testable claim and which test type to run

@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Untestable as a First-Class Verdict</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm 22mm 20mm; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: Georgia, "Times New Roman", serif; font-size: 10.6pt; line-height: 1.48; color: #111; margin: 0; }
+  h1 { font-size: 19pt; line-height: 1.2; margin: 0 0 4mm 0; font-weight: 700; }
+  .subtitle { font-size: 11.5pt; font-style: italic; color: #333; margin-bottom: 7mm; }
+  .author { font-size: 11pt; margin-bottom: 1mm; }
+  .affil { font-size: 9.5pt; color: #444; margin-bottom: 1mm; }
+  .date { font-size: 9.5pt; color: #444; margin-bottom: 8mm; }
+  h2 { font-size: 12.5pt; margin: 7mm 0 2mm 0; page-break-after: avoid; }
+  h3 { font-size: 10.8pt; margin: 4.5mm 0 1.5mm 0; page-break-after: avoid; }
+  p { margin: 0 0 2.4mm 0; text-align: justify; }
+  .abstract { background: #f4f4f2; border-left: 3px solid #333; padding: 4mm 5mm; margin: 0 0 6mm 0; font-size: 9.8pt; }
+  .abstract b { letter-spacing: .02em; }
+  .keywords { font-size: 9.6pt; margin-top: 2.5mm; }
+  table { border-collapse: collapse; width: 100%; font-family: Arial, Helvetica, sans-serif; font-size: 8.8pt; margin: 2.5mm 0 4mm 0; }
+  th, td { border-top: 1px solid #999; border-bottom: 1px solid #999; padding: 1.6mm 1.8mm; text-align: left; vertical-align: top; }
+  th { background: #ececec; font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  caption { caption-side: top; text-align: left; font-family: Arial, Helvetica, sans-serif; font-size: 8.8pt; color: #222; padding-bottom: 1.4mm; }
+  .fig { margin: 3mm 0 4mm 0; page-break-inside: avoid; }
+  .figcap { font-family: Arial, Helvetica, sans-serif; font-size: 8.6pt; color: #222; margin-top: 1.5mm; }
+  .bar-row { display: flex; align-items: center; font-family: Arial, Helvetica, sans-serif; font-size: 8.8pt; margin: 1.2mm 0; }
+  .bar-label { width: 27mm; flex: none; }
+  .bar-track { flex: 1; background: #eee; height: 5.5mm; }
+  .bar-fill { height: 5.5mm; }
+  .bar-val { width: 30mm; flex: none; padding-left: 2mm; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; }
+  pre { background: #f5f5f3; border: 1px solid #ddd; padding: 2.5mm 3mm; white-space: pre-wrap; page-break-inside: avoid; }
+  .refs { font-size: 9pt; }
+  .refs p { text-indent: -5mm; margin-left: 5mm; text-align: left; margin-bottom: 1.8mm; }
+  .small { font-size: 9.2pt; color: #333; }
+  .pagebreak { page-break-before: always; }
+  .note { font-size: 9pt; color: #333; border-top: 1px solid #bbb; padding-top: 2mm; margin-top: 6mm; }
+  hr { border: 0; border-top: 1px solid #bbb; margin: 6mm 0; }
+</style>
+</head>
+<body>
+
+<h1>Untestable as a First-Class Verdict: Deterministic Verdicts, Traceable Workflows, and Backtest Rigor Scoring for LLM-Driven Claim Validation</h1>
+<div class="subtitle">A working paper accompanying the open-source TradingHypothesisLab system</div>
+<div class="author">R Sai Pavan</div>
+<div class="affil">Independent Researcher · saipavan.pilot1@gmail.com</div>
+<div class="date">Version 1.0 · January 2026 · Working paper (preprint) · JEL: C52, C88, G14, G17 · Keywords: LLM agents, claim validation, abstention, backtest overfitting, out-of-sample testing, reproducible evaluation, trading content</div>
+
+<div class="abstract">
+<b>ABSTRACT.</b>
+Large language model (LLM) pipelines that “validate” claims under ambiguity tend to return a confident number where the correct answer is “this cannot be responsibly tested.” The output is shaped like a verdict, but its epistemic state is ignorance. This paper reports on a design response implemented in TradingHypothesisLab, an open-source system that extracts testable claims from YouTube trading videos and validates them against market data or a synthesized Pine Script backtest. The central design rule is that the LLM extracts and formalizes claims but never decides whether a claim holds; verdicts (<i>pass</i>, <i>fail</i>, <i>partial</i>, <i>untestable</i>, <i>error</i>) are computed in code from validation metrics against versioned thresholds, and <i>untestable</i> is a well-defined, first-class outcome that ships with a one-sentence structural reason. Across eight real trading videos, six ended <i>untestable</i> (typically because no instrument or exit rule was specified), one <i>failed</i> (opening-range breakout on SPY: 66 trades, profit factor 0.91), and one <i>held</i> (SPY 200-day SMA support: 73.1% of 52 occurrences vs. a 65% threshold). The system also includes a TradingView-independent rigor checker that maps a pasted Pine strategy to one of seven archetypes, re-implements it in a lookahead-free engine, and scores backtest trustworthiness on gates (look-ahead, repainting) and empirical dimensions (chronological out-of-sample split, inverse-edge, multi-timeframe, multi-instrument, friction). A textbook Supertrend strategy on BTC that appears profitable on full history (in-sample PF 2.54) collapses out-of-sample (PF 0.66) and is graded “likely overfit” (31/100). I argue that an explicit, named, tested “cannot answer” path is a prerequisite for trusting LLM-based evaluation systems, and that the pattern generalizes beyond finance.
+<div class="keywords"><b>Keywords:</b> LLM agents · claim validation · abstention · “untestable” verdicts · backtest overfitting · out-of-sample testing · reproducibility · trading YouTube content</div>
+</div>
+
+<h2>1. Introduction</h2>
+<p>Trading content on YouTube is abundant, confident, and rarely falsifiable. A presenter shows an equity curve, names a pattern, and concludes that a strategy “works consistently.” Some of these claims are fully mechanical and could be tested in minutes; many more are predictions, narratives, or sales pitches that contain no checkable proposition at all. A reader who wants to know whether a claim survives contact with data has three options: test it manually, believe it, or defer to a system that tests it automatically.</p>
+<p>Over the past three years, LLM-based pipelines have made the third option cheap to build. A capable model can pull claims out of a transcript, write a backtest, and summarize the result. But the same fluency that makes the model useful makes its failure modes hard to see: when a claim is underspecified, the model fills the gap with the most plausible default, runs a test on that default, and returns a number. The number is precise, the prose around it is confident, and neither has a clear relationship to what the video actually claimed.</p>
+<p>This paper describes <b>TradingHypothesisLab</b>, an open-source system (MIT) built around a single architectural commitment: the system is allowed—and often required—to say “untestable.” The model's role is bounded to <i>extraction</i> and <i>formalization</i>; the verdict is a deterministic function of measured validation metrics and version-controlled thresholds. That separation converts an open-ended judgment task into an auditable contract.</p>
+<p>The contribution is fourfold. First, a concrete architecture for LLM-assisted claim validation with five explicit verdicts, where <i>untestable</i> is an expected outcome rather than an exception path. Second, a named taxonomy of triggers for <i>untestable</i>, each carrying a one-sentence structural reason. Third, an empirical corpus of eight real trading videos showing that the dominant outcome is not <i>holds</i> or <i>fails</i> but <i>untestable</i>—and that this is the correct result. Fourth, a complementary backtest rigor checker that runs without TradingView, using free OHLCV and a lookahead-free engine to test for out-of-sample collapse, inverse-edge ambiguity, timeframe and instrument cherry-picking, and cost illusion.</p>
+
+<h2>2. The default failure mode: confabulated verdicts</h2>
+<p>Consider a video that states a fully mechanical intraday strategy—entry, stop, and target all specified—but never names an instrument, saying only “forex and indices.” A naive pipeline has several ways to proceed, and all of them produce an impressive-looking output: assume EURUSD and report a win rate; assume ES futures; or ask an LLM to “evaluate whether the strategy is likely to work.” Each path manufactures a number from an assumption that the source never made.</p>
+<p>A second pattern is an underspecified rule: “RSI divergence works in volatile markets.” There is no definition of divergence, no exit rule, and no market definition. A third is a video with no testable structure at all—mindset content, a course pitch, a market recap. In each case the pipeline reaches its end and produces something because the orchestration code asked for a verdict. The output looks like knowledge; the underlying state is ignorance. Users act on numbers more readily than on silence, so a fabricated number is worse than an explicit refusal.</p>
+<p>The problem is not unique to trading. Contract analysis systems asked to extract a clause that is absent produce plausible clauses; evaluation pipelines asked to score outputs against an inapplicable rubric produce scores; support automations produce confident non-answers. In all of these, the missing artifact is a named, first-class state for “I cannot responsibly answer this, and here is why.”</p>
+
+<h2>3. System design</h2>
+<h3>3.1 Pipeline overview</h3>
+<p>The system takes a YouTube URL and executes a sequential pipeline with named steps and per-step tracing. A transcript is fetched and cleaned. A classification step characterizes the video (strategy walkthrough, educational explainer, market commentary, course pitch, vlog) and decides whether the video makes checkable claims at all. For claim-bearing videos, an extraction step pulls candidate claims and tags each with instrument, timeframe, test type, and a <i>testable</i> judgment. Claims that can be operationalized are routed by type: indicator and level claims are validated against OHLCV data (hit rate over a multi-year lookback, computed in Python); strategy claims are routed through a Pine Script synthesis step, a compile-and-repair loop, and a strategy-tester run. Finally, a report step assembles the verdict from measured numbers.</p>
+<p>Two design properties are worth isolating. First, <b>verdicts come from code, not from the model</b>: the LLM extracts claims and synthesizes code, but thresholds are applied to numeric metrics in Python. The same metrics always produce the same verdict, and the threshold rules are versioned in a configuration file. The model can be wrong about <i>what</i> to extract; it cannot be wrong about whether a profit factor of 0.91 falls below 1.0.</p>
+<p>Second, <b>every run is traced</b>. Each step appends one line to a JSONL trace with timing, outcome, and a detail string. The examples distributed with the repository include their full traces, so a reader can reconstruct exactly what the system did.</p>
+
+<h3>3.2 The verdict taxonomy and why <i>untestable</i> is first-class</h3>
+<p>The system recognizes five verdicts: <i>pass</i> (the claim holds against the data), <i>partial</i> (evidence is mixed), <i>fail</i> (the claim is contradicted), <i>untestable</i> (a well-formed claim that could not be responsibly evaluated), and <i>error</i> (a recoverable pipeline failure). <i>Untestable</i> fires under explicit, named conditions: a required input is missing from the claim (no instrument for a strategy claim, no timeframe for an indicator claim, no measurable price for a level claim); the claim type is not supported by the configured test types (no checkable claim was made); the required data is not available; or a downstream tool failed irrecoverably (for example, repeated MCP timeouts).</p>
+<p>Each <i>untestable</i> return carries a one-sentence structural reason. The reason is part of the contract, not a debugging breadcrumb: “the video did not specify the instrument” tells the reader what is missing and whether they can supply it; “the system encountered an error” does not.</p>
+
+<h3>3.3 Failure handling and observability</h3>
+<p>Every failure mode in the pipeline is a named outcome with a return value. An empty transcript produces a named outcome; an MCP timeout produces a named outcome; a Pine Script that fails to compile after three repair attempts still saves the script, completes the run, and records what happened in the trace. The system degrades rather than disappearing. The same philosophy applies to the rigor checker described below: a check that cannot run is marked <i>not_assessed</i> rather than assumed passed, and a strategy cannot be graded “robust” on a check that never ran.</p>
+
+<h2>4. Empirical study: eight trading videos</h2>
+<p>Eight real trading videos were run through the full pipeline. Table 1 lists each case with its content type and verdict.</p>
+
+<table>
+<caption><b>Table 1.</b> Corpus of eight real trading videos processed by the pipeline. Verdicts are computed from thresholds applied to measured validation data.</caption>
+<tr><th>#</th><th>Video type</th><th>What was tested</th><th>Verdict</th></tr>
+<tr><td>01</td><td>Strategy backtest (presenter's own)</td><td>RSI + Bollinger Bands backtest</td><td>untestable — no MCP-resolvable claims</td></tr>
+<tr><td>02</td><td>Strategy claim</td><td>RSI profitability across 10 assets × 3 timeframes</td><td>untestable — multi-asset portfolio and unspecified exit</td></tr>
+<tr><td>03</td><td>Educational explainer</td><td>RSI divergence on XAUUSD</td><td>untestable — strategy without named instrument</td></tr>
+<tr><td>04</td><td>Promotion</td><td>Platform walkthrough</td><td>untestable — no checkable claim</td></tr>
+<tr><td>05</td><td>Short / mindset</td><td>Opening-range breakout concept</td><td>untestable — no claims</td></tr>
+<tr><td>06</td><td>Strategy claim</td><td>Opening-range breakout on SPY, 5-minute bars</td><td><b>fails</b> — 66 trades, 48.5% win rate, PF 0.91, net −4,082.41</td></tr>
+<tr><td>07</td><td>Educational framework</td><td>ICT key levels</td><td>untestable — methodology, no specific claim</td></tr>
+<tr><td>08</td><td>Indicator claim</td><td>SPY 200-day SMA as support</td><td><b>holds</b> — 73.1% of 52 occurrences, above the 65% threshold</td></tr>
+</table>
+
+<div class="fig">
+  <div class="bar-row"><div class="bar-label">untestable</div><div class="bar-track"><div class="bar-fill" style="width:75%;background:#b7791f"></div></div><div class="bar-val">6 / 8 (75%)</div></div>
+  <div class="bar-row"><div class="bar-label">fails</div><div class="bar-track"><div class="bar-fill" style="width:12.5%;background:#c53030"></div></div><div class="bar-val">1 / 8 (12.5%)</div></div>
+  <div class="bar-row"><div class="bar-label">holds</div><div class="bar-track"><div class="bar-fill" style="width:12.5%;background:#2f855a"></div></div><div class="bar-val">1 / 8 (12.5%)</div></div>
+  <div class="bar-row"><div class="bar-label">partial / error</div><div class="bar-track"><div class="bar-fill" style="width:0.5%;background:#999"></div></div><div class="bar-val">0 / 8 (0%)</div></div>
+  <div class="figcap"><b>Figure 1.</b> Verdict distribution across the eight-video corpus. The dominant outcome is <i>untestable</i>, which is the system working as designed rather than a failure.</div>
+</div>
+
+<p>The most common reasons for <i>untestable</i> were: the strategy or claim was described without a specific instrument (four cases); the strategy rules were underspecified, with no exit or target rule that could be replicated (three); no checkable claim was extracted because the video was promotional, mindset, or educational (three); and a point made in passing that was not a falsifiable claim (two). Reasons overlap because a single video can fail several conditions.</p>
+<p>Two cases reached a quantitative verdict. In case 06, the extractor formalized an opening-range breakout (enter long above the first 15-minute high, short below the low, stop at the opposite end of the opening range, target 1.5× the range, flat by 3 PM) and tagged it as SPY on 5-minute bars. A Pine Script v5 strategy was synthesized, compiled with zero errors, and run: 66 trades, 48.5% win rate, profit factor 0.91, net profit −4,082.41, max drawdown 6,560. The verdict <i>fails</i> follows from thresholds in code. In case 08, the claim that SPY closes higher 10 trading days later at above a 65% rate when it closes within 1% above its 200-day SMA was tested over a five-year lookback: 38 of 52 occurrences, 73.1%. The report also notes the caveats—a predominantly bull-market window, a base rate near 55%, an ~18 percentage-point lift, and independence assumptions—none of which change the computed verdict.</p>
+<p>Case 07 illustrates the epistemic floor. The ICT Silver Bullet strategy has fully mechanical rules: a liquidity sweep, a displacement candle, a market-structure shift, and a retracement entry into a fair value gap, with stop above/below the first FVG candle, a 2:1 target, and minimum distances of 15 pips or 10 points. The extractor formalized all of it—and then stopped, because no specific instrument was named: “forex” and “indices” are categories, not tickers. The system did not guess EURUSD or ES; it did not fabricate a win rate. It returned <i>untestable</i> with that one-sentence reason.</p>
+<p>These results should be read as descriptive, not inferential: eight videos are a small convenience sample chosen to exercise the pipeline's branches, not a random sample of trading content. The claim is narrower and still useful: in a sample containing very confident videos, the majority of claims were not falsifiable from the video alone, and a system that returned verdicts for all eight would have been manufacturing at least some of them.</p>
+
+<h2>5. The rigor checker: scoring backtest trustworthiness</h2>
+<p>The video pipeline judges someone else's claim. A second capability judges a strategy the user already has: given a pasted TradingView Pine strategy, it scores whether the <i>backtest</i> is trustworthy—not whether the strategy is profitable. This distinction matters because most impressive-looking backtests fail for known reasons: look-ahead bias, repainting, a sample too small to conclude, an edge confined to one timeframe or one instrument, an edge that evaporates under costs, or an edge that is statistically indistinguishable from noise.</p>
+
+<h3>5.1 Two grading layers</h3>
+<p>Rigor is context-dependent: fifty trades is ample for a swing system and thin for a scalper. Scoring is therefore split into an objective layer and a contextual one. The objective layer contains deterministic disqualifiers: a backtest with look-ahead bias (for example <code>barmerge.lookahead_on</code>, future references, unguarded multi-timeframe reads) or repainting (<code>calc_on_every_tick=true</code>) is mechanically invalid and graded <i>untrustworthy</i> regardless of returns. The contextual layer is a written grading judgment that first infers the strategy type and then applies the appropriate rigor standard, with a deterministic threshold fallback when no LLM backend is available. Grades are <i>robust</i>, <i>promising but fragile</i>, <i>likely overfit</i>, <i>untrustworthy</i>, and <i>does not compile</i>.</p>
+
+<h3>5.2 Gates and dimensions</h3>
+<p>Tier 1 gates cover look-ahead bias, repainting, sample size, and friction illusion. Tier 2 dimensions cover out-of-sample survival, an overfitting-surface proxy (tunable inputs relative to trade count), multi-timeframe consistency, multi-instrument consistency, inverse-edge (whether reversing every entry and exit also “wins,” which would indicate noise rather than a directional edge), risk profile, and cost survival. A separate deep review reads the source for subtler issues the static gates miss—look-ahead, overfitting signals, cherry-picking, cost and fill realism, position sizing, and logic soundness—and cites the specific Pine construct for each finding.</p>
+
+<h3>5.3 A lookahead-free engine on free data</h3>
+<p>The empirical battery runs without TradingView, a subscription, or an API key. The system maps the pasted strategy to a known archetype (RSI mean reversion, moving-average cross, MACD cross, Supertrend, Bollinger reversion, Donchian breakout, or opening-range breakout), re-implements its logic in a small Python engine, and backtests it on free OHLCV data. Every signal for bar <i>t</i> is computed only from data through <i>t</i>'s close and is filled at bar <i>t+1</i>'s open. From this single engine the system obtains what a capped strategy-tester trade feed cannot easily provide: a true chronological out-of-sample date split, a true inverse-edge run, multi-timeframe and multi-instrument re-runs, and cost-stress tests. TradingView is optional and used only to verify that the Pine compiles.</p>
+<p>The method is honest about its scope: the engine models the inferred strategy logic, not the literal Pine as executed by TradingView, and every scorecard states this and reports the inference confidence. Strategies that map to no archetype, or fire too few trades, receive <i>not_assessed</i> on the affected checks, which caps the grade below <i>robust</i>.</p>
+
+<h3>5.4 Case study: Supertrend on BTC</h3>
+<p>A textbook always-in Supertrend reversal strategy (ATR period 10, factor 3.0, no stops) was evaluated on 3,652 daily BTC-USD bars. It passes the static gates (no look-ahead, confirmed-bar evaluation) and the sample gate (102 trades). It survives multi-instrument and multi-timeframe re-runs and a friction stress (profit factor 1.83 → 1.80), and the inverse-edge check passes (inverse PF 0.05), indicating a genuine directional component. On full history the strategy looks fine, with a profit factor near 1.8. Yet the chronological out-of-sample split inverts the edge: in-sample profit factor 2.54 collapses to out-of-sample 0.66 across 36 out-of-sample trades. That is the signature of curve-fitting, and the grade is <b>likely overfit (31/100)</b>. Table 2 summarizes the scorecard.</p>
+
+<table>
+<caption><b>Table 2.</b> Rigor scorecard summary for the Supertrend BTC daily example.</caption>
+<tr><th>Check</th><th>Result</th><th>Finding</th></tr>
+<tr><td>G1 Look-ahead</td><td>PASS</td><td>no future-data access detected</td></tr>
+<tr><td>G2 Repainting</td><td>PASS</td><td>confirmed-bar evaluation</td></tr>
+<tr><td>G3 Sufficient sample</td><td>PASS</td><td>102 trades</td></tr>
+<tr><td>G4 Friction illusion</td><td>PASS</td><td>PF 1.83 → 1.80 under realistic costs</td></tr>
+<tr><td>D1 Out-of-sample</td><td><b>FAIL</b></td><td>in-sample PF 2.54 → OOS PF 0.66 (36 OOS trades) — curve-fitting</td></tr>
+<tr><td>D5 Inverse-edge</td><td>PASS</td><td>inverse PF 0.05 — directional edge is real, not a coin flip</td></tr>
+<tr><td colspan="3"><b>Grade: Likely overfit (31/100)</b> — the decisive factor is the out-of-sample collapse.</td></tr>
+</table>
+
+<h2>6. Related work</h2>
+<p><b>Backtest overfitting and data snooping.</b> The finance literature has long treated backtest overfitting as a first-order problem. Sullivan, Timmermann, and White (1999) and White (2000) formalize data snooping across trading rules; Bailey, Borwein, López de Prado, and Zhu (2014, 2017) quantify backtest overfitting and propose the probability of backtest overfitting; Bailey and López de Prado (2014) introduce the deflated Sharpe ratio. Harvey, Liu, and Zhu (2016) argue that a t-statistic of 2 is too low a bar in the cross-section of expected returns, and McLean and Pontiff (2016) and Hou, Xue, and Zhang (2020) document systematic post-publication decay and failed replication. The rigor checker is a practical, open-source relative of this work: it does not compute a deflated Sharpe ratio, but it operationalizes the same concerns—out-of-sample survival, multiplicity across timeframes and instruments, cost illusion—on a strategy that a retail trader can paste in.</p>
+<p><b>LLM evaluation, hallucination, and abstention.</b> The NLP literature has studied when models should say “I don't know.” Kadavath et al. (2022) show that language models are often calibrated on what they know; Ji et al. (2023) survey hallucination; Manakul et al. (2023) and Min et al. (2023) propose factuality and attribution checks; Lightman et al. (2023) demonstrate the value of step-level verification. LLM-as-a-judge approaches (Zheng et al., 2023; Liu et al., 2023) are powerful but introduce position, verbosity, and self-enhancement biases, and typically produce a score even when the rubric does not fit. The system here differs by construction: the model is excluded from the verdict function, and a named “untestable” state absorbs rubric mismatch and missing inputs.</p>
+<p><b>Claims from media.</b> A separate literature studies how media content maps to market outcomes (e.g., Tetlock, 2007). The question here is not whether content moves prices but whether its internal claims are structurally checkable—an information-provenance question that sits upstream of any return-prediction work.</p>
+
+<h2>7. Discussion and limitations</h2>
+<p>Three limitations deserve emphasis. First, the empirical corpus is small and selected: eight videos demonstrate the branch structure of the pipeline, not the base rate of testability in trading content at large. Second, claim extraction is an LLM step and therefore stochastic; the design bounds its consequences rather than eliminating them, and the testability judgment itself is not error-free. Third, the rigor engine evaluates a modelled archetype, not literal Pine execution on TradingView; the scorecard states this and caps grades when a check cannot run. The out-of-sample split is a single chronological split, not a combinatorial purged cross-validation, and the inverse-edge check is a heuristic rather than a formal test of sign symmetry.</p>
+<p>None of these limitations undermine the central point, which is architectural: an LLM-driven validation system needs an explicit, named, tested path for “I cannot responsibly answer this.” The system that ships fewer answers, more reliably, is the system that can be trusted in use. The pattern generalizes: define the verdict for “cannot answer,” name the conditions that trigger it, ship it as a real output rather than swallowing the exception, and let users act on the honesty.</p>
+
+<h2>8. Conclusion</h2>
+<p>TradingHypothesisLab connects an LLM's ability to extract and formalize unstructured claims to deterministic, threshold-based verdicts and a lookahead-free rigor battery. In eight real trading videos, the most common verdict was <i>untestable</i>—not because the system failed, but because most confident trading content does not contain a checkable claim. A Supertrend strategy that looks profitable on full history was caught by a chronological out-of-sample split and graded likely overfit. Both results come from the same design principle: the system is allowed to say “I don't know,” and says why. The code, data, examples, traces, and documentation are open source under the MIT license.</p>
+
+<hr>
+
+<h2>Code, data, and reproducibility</h2>
+<p class="small">Code: github.com/rsipavan/TradingHypothesisLab (MIT). The repository contains the pipeline, the rigor checker, 113 tests, eight worked video examples and one rigor scorecard with full traces, and the design documents <code>docs/REASONING.md</code>, <code>docs/rigor_rubric.md</code>, <code>docs/architecture.md</code>, <code>docs/validation_logic.md</code>, and <code>docs/failure_handling.md</code>. Thresholds live in <code>config.yml</code>. Version 1.0.0 release: github.com/rsipavan/TradingHypothesisLab/releases/tag/v1.0.0. This is a working paper (preprint) and has not been peer reviewed. Comments welcome: saipavan.pilot1@gmail.com. The author declares no conflicts of interest. No external funding was received.</p>
+
+<h2>References</h2>
+<div class="refs">
+<p>Bailey, D. H., Borwein, J. M., López de Prado, M., &amp; Zhu, Q. J. (2014). Pseudo-mathematics and financial charlatanism: The effects of backtest overfitting on out-of-sample performance. <i>Notices of the American Mathematical Society</i>, 61(5), 458–471.</p>
+<p>Bailey, D. H., Borwein, J. M., López de Prado, M., &amp; Zhu, Q. J. (2017). The probability of backtest overfitting. <i>Journal of Computational Finance</i>, 20(4), 39–69.</p>
+<p>Bailey, D. H., &amp; López de Prado, M. (2014). The deflated Sharpe ratio: Correcting for selection bias, backtest overfitting, and non-normality. <i>Journal of Portfolio Management</i>, 40(5), 94–107.</p>
+<p>Harvey, C. R., Liu, Y., &amp; Zhu, H. (2016). …and the cross-section of expected returns. <i>Review of Financial Studies</i>, 29(1), 5–68.</p>
+<p>Hou, K., Xue, C., &amp; Zhang, L. (2020). Replicating anomalies. <i>Review of Financial Studies</i>, 33(5), 2019–2133.</p>
+<p>Ji, Z., Lee, N., Frieske, R., Yu, T., Su, D., Xu, Y., Ishii, E., Bang, Y. J., Madotto, A., &amp; Fung, P. (2023). Survey of hallucination in natural language generation. <i>ACM Computing Surveys</i>, 55(12), 1–38.</p>
+<p>Kadavath, S., Conerly, T., Askell, A., Henighan, T., Drain, D., Perez, E., Schiefer, N., Hatfield-Dodds, Z., DasSarma, N., Tran-Johnson, E., et al. (2022). Language models (mostly) know what they know. <i>arXiv preprint</i> arXiv:2207.05221.</p>
+<p>Lightman, H., Kosaraju, V., Burda, Y., Edwards, H., Baker, B., Lee, T., Leike, J., Schulman, J., Sutskever, I., &amp; Cobbe, K. (2023). Let's verify step by step. <i>arXiv preprint</i> arXiv:2305.20050.</p>
+<p>Liu, Y., Iter, D., Xu, Y., Wang, S., Xu, R., &amp; Zhu, C. (2023). G-Eval: NLG evaluation using GPT-4 with better human alignment. <i>Proceedings of EMNLP</i>.</p>
+<p>Manakul, P., Liusie, A., &amp; Gales, M. J. F. (2023). SelfCheckGPT: Zero-resource black-box hallucination detection for generative large language models. <i>Proceedings of EMNLP</i>.</p>
+<p>McLean, R. D., &amp; Pontiff, J. (2016). Does academic research destroy stock return predictability? <i>Journal of Finance</i>, 71(1), 5–32.</p>
+<p>Min, S., Krishna, K., Lyu, X., Lewis, M., Yih, W., Koh, P. W., Iyyer, M., Zettlemoyer, L., &amp; Hajishirzi, H. (2023). FActScore: Fine-grained atomic evaluation of factual precision in long form text generation. <i>Proceedings of EMNLP</i>.</p>
+<p>Sullivan, R., Timmermann, A., &amp; White, H. (1999). Data-snooping, technical trading rule performance, and the bootstrap. <i>Journal of Finance</i>, 54(5), 1647–1691.</p>
+<p>Tetlock, P. C. (2007). Giving content to investor sentiment: The role of media in the stock market. <i>Journal of Finance</i>, 62(3), 1139–1168.</p>
+<p>White, H. (2000). A reality check for data snooping. <i>Econometrica</i>, 68(5), 1097–1126.</p>
+<p>Zheng, L., Chiang, W.-L., Sheng, Y., Zhuang, S., Wu, Z., Zhuang, Y., Lin, Z., Li, Z., Li, D., Xing, E. P., Zhang, H., Gonzalez, J. E., &amp; Stoica, I. (2023). Judging LLM-as-a-judge with MT-Bench and Chatbot Arena. <i>Advances in Neural Information Processing Systems</i>.</p>
+</div>
+
+<div class="note">Working paper v1.0 · January 2026 · This preprint has not been peer reviewed. Prepared alongside the open-source release of TradingHypothesisLab v1.0.0. Figure 1 is drawn from Table 1; all numbers in Tables 1 and 2 are taken from the repository's committed example reports and traces.</div>
+
+</body>
+</html>
