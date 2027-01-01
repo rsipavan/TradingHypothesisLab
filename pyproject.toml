@@ -21,16 +21,21 @@ dependencies = [
     "yfinance>=0.2.40",
     "pandas>=2.0.0",
     "numpy>=1.24.0",
+    # verdict cards (agent replies / README assets)
+    "Pillow>=10.0.0",
 ]
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.40.0"]   # for the Anthropic API LLM backend (set ANTHROPIC_API_KEY)
 gemini = ["google-generativeai>=0.8.0"]  # for the Gemini API LLM backend (set GEMINI_API_KEY; free tier covers it)
+transcript = ["yt-dlp>=2024.1.1"]   # fallback transcript fetch when youtube-transcript-api gets an empty response
 all = ["anthropic>=0.40.0", "google-generativeai>=0.8.0"]
 dev = ["pytest>=8.0", "ruff>=0.6"]
 
 [project.scripts]
 trading-hypothesis-lab = "trading_hypothesis_lab.orchestrate:main"
+trading-hypothesis-lab-card = "trading_hypothesis_lab.card:main"
+trading-hypothesis-lab-agent = "trading_hypothesis_lab.agent:main"
 
 [build-system]
 requires = ["setuptools>=68"]

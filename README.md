@@ -65,7 +65,7 @@ npm install -g @anthropic-ai/claude-code
 ```
 Once installed, run `claude` once to authenticate with your Anthropic account. No API key setup needed — it uses your Claude subscription. If you'd rather use the Anthropic or Gemini API directly, see the LLM backend section below.
 
-**YouTube transcripts** — the pipeline pulls captions from YouTube via `youtube-transcript-api`. This works on any video that has transcripts enabled (auto-generated or manual). If a video has transcripts disabled, the run returns `untestable — no transcript available` and stops. Most trading tutorial videos have auto-captions.
+**YouTube transcripts** — the pipeline pulls captions from YouTube via `youtube-transcript-api`. This works on any video that has transcripts enabled (auto-generated or manual). If the timedtext endpoint returns an empty response (YouTube intermittently blocks it), the pipeline falls back to **yt-dlp** subtitles when installed — `pip install 'trading-hypothesis-lab[transcript]'`. If a video has transcripts disabled, the run returns `untestable — no transcript available` and stops. Most trading tutorial videos have auto-captions.
 
 **TradingView Desktop + MCP** *(for live validation only)* — without this, the pipeline still runs but all validation steps return `untestable — MCP not configured`. Claim extraction, classification, and reporting all still work. To enable live validation:
 
@@ -335,6 +335,28 @@ Watchlists available with `--watchlist`:
 | `crypto` | 10 major crypto pairs |
 | `forex` | 10 major FX pairs |
 | `commodities` | 8 commodities |
+
+---
+
+## Agent mode — automatic verdicts for dropped videos
+
+The repo ships an agentic loop. Point it at a GitHub issue and every new comment containing a YouTube URL is run through the pipeline, answered with the verdict, the reason and the numbers, and illustrated with a **verdict card** rendered straight from `report.json`.
+
+```bash
+# one pass over the watched issue (uses GITHUB_TOKEN, or your stored git credentials)
+python -m trading_hypothesis_lab.agent --repo rsipavan/TradingHypothesisLab --issue 5 --once
+
+# keep polling
+python -m trading_hypothesis_lab.agent --issue 5 --watch --interval 300
+
+# verdict card for any report (works on examples/ too)
+python -m trading_hypothesis_lab.card examples/06_orb_pine_strategy_backtest/report.json -o card.png
+```
+
+- `--dry-run` runs the pipeline and prints the reply without posting anything.
+- The agent skips its own comments (`<!-- thl-agent -->`), dedupes in `runs/agent_state.json`, uploads each card to `verdicts/<run_id>.png`, and replies in the comment thread.
+- In CI, the workflow [`.github/workflows/video-requests.yml`](.github/workflows/video-requests.yml) runs the agent on every new comment on issue #5 (add an `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` repository secret for claim extraction; without the TradingView MCP validation comes back `untestable — MCP not configured`).
+- **Try it:** [issue #5 — drop a trading video](https://github.com/rsipavan/TradingHypothesisLab/issues/5) and the agent replies with a verdict.
 
 ---
 

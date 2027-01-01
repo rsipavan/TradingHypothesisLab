@@ -119,19 +119,28 @@ def fetch(url: str) -> Transcript:
                     transcript_obj = t.translate("en") if getattr(t, "is_translatable", False) else t
                     break
         if transcript_obj is None:
-            return _empty(video_id, url)
+            text = _fetch_via_ytdlp(video_id)
+            return _transcript(video_id, url, text)
         fetched = transcript_obj.fetch()
     except (TranscriptsDisabled, NoTranscriptFound, VideoUnavailable):
-        return _empty(video_id, url)
+        return _transcript(video_id, url, _fetch_via_ytdlp(video_id))
     except Exception:
         # `.list` can fail on some videos / network conditions — try the simpler
         # `.fetch` path before giving up.
         try:
             fetched = api.fetch(video_id, languages=langs)
         except Exception:
-            return _empty(video_id, url)
+            return _transcript(video_id, url, _fetch_via_ytdlp(video_id))
 
     text = _clean(" ".join(_snippet_text(s) for s in fetched))
+    if not text:
+        # youtube-transcript-api returned nothing (blocked/empty timedtext response) —
+        # fall back to yt-dlp subtitles when available.
+        text = _fetch_via_ytdlp(video_id)
+    return _transcript(video_id, url, text)
+
+
+def _transcript(video_id: str, url: str, text: str) -> Transcript:
     return Transcript(
         video_id=video_id,
         url=url,
@@ -139,6 +148,74 @@ def fetch(url: str) -> Transcript:
         channel=None,
         text=text,
     )
+
+
+def _fetch_via_ytdlp(video_id: str) -> str:
+    """Fallback transcript fetch via yt-dlp subtitles (json3 / VTT).
+
+    youtube-transcript-api occasionally gets an empty timedtext response (the
+    library raises ParseError). yt-dlp negotiates the player API instead and can
+    still download auto-generated or manual English captions. Returns "" when
+    yt-dlp is not installed or finds no captions — never raises.
+    """
+    try:
+        import yt_dlp  # type: ignore
+    except Exception:
+        return ""
+    import glob
+    import json
+    import os
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory(prefix="thl-subs-") as td:
+        opts = {
+            "skip_download": True,
+            "writesubtitles": True,
+            "writeautomaticsub": True,
+            "subtitleslangs": ["en", "en-US", "en-GB", "en-orig"],
+            "subtitlesformat": "json3/vtt/best",
+            "outtmpl": os.path.join(td, "%(id)s.%(ext)s"),
+            "quiet": True,
+            "noprogress": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "socket_timeout": 20,
+        }
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.download([f"https://www.youtube.com/watch?v={video_id}"])
+        except Exception:
+            return ""
+        text = _text_from_subtitle_dir(td)
+        return _clean(text)
+
+
+def _text_from_subtitle_dir(directory: str) -> str:
+    """Flatten every json3 / VTT subtitle file in ``directory`` into plain text."""
+    import glob
+    import json
+    import os
+    from pathlib import Path
+
+    parts: list[str] = []
+    for path in sorted(glob.glob(os.path.join(directory, "*"))):
+        try:
+            if path.endswith(".json3"):
+                data = json.loads(Path(path).read_text(encoding="utf-8"))
+                for ev in data.get("events", []) or []:
+                    for seg in ev.get("segs", []) or []:
+                        parts.append(seg.get("utf8", "") or "")
+            elif path.endswith(".vtt"):
+                for line in Path(path).read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if "-->" in line or line.startswith(("WEBVTT", "Kind:", "Language:", "NOTE")):
+                        continue
+                    line = re.sub(r"<[^>]+>", "", line).strip()
+                    if line:
+                        parts.append(line)
+        except Exception:
+            continue
+    return " ".join(parts)
 
 
 def _snippet_text(snippet) -> str:

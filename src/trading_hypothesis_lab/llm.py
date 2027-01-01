@@ -172,13 +172,23 @@ def _complete_gemini(system: str, prompt: str, *, max_tokens: int) -> str:
     if not key:  # pragma: no cover - guarded
         raise LlmUnavailable("GEMINI_API_KEY not set")
     genai.configure(api_key=key)
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
-    try:
-        model = genai.GenerativeModel(model_name, system_instruction=system or None)
-        resp = model.generate_content(prompt, generation_config={"max_output_tokens": max_tokens})
-    except Exception as e:  # noqa: BLE001
-        raise LlmError(f"Gemini API call failed: {e}") from e
-    text = (getattr(resp, "text", "") or "").strip()
-    if not text:
-        raise LlmError("Gemini API returned no text")
-    return text
+    # Gemini model names get retired over time. Try the configured one first, then
+    # current-generation fallbacks, instead of failing on a stale hard-coded name.
+    forced = os.getenv("GEMINI_MODEL")
+    candidates = [forced] if forced else ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"]
+    last_err: Exception | None = None
+    for model_name in candidates:
+        try:
+            model = genai.GenerativeModel(model_name, system_instruction=system or None)
+            resp = model.generate_content(prompt, generation_config={"max_output_tokens": max_tokens})
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            msg = str(e).lower()
+            if "404" in msg or "not found" in msg or "no longer available" in msg:
+                continue  # retired model — try the next candidate
+            raise LlmError(f"Gemini API call failed: {e}") from e
+        text = (getattr(resp, "text", "") or "").strip()
+        if not text:
+            raise LlmError("Gemini API returned no text")
+        return text
+    raise LlmError(f"Gemini API call failed: {last_err}")

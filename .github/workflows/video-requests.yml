@@ -1,0 +1,38 @@
+name: video-request-agent
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: video-request-agent
+  cancel-in-progress: false
+
+jobs:
+  respond:
+    if: >-
+      github.event.issue.number == 5 &&
+      contains(github.event.comment.body, 'youtu') &&
+      !contains(github.event.comment.body, '<!-- thl-agent -->')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install -e ".[anthropic,gemini]"
+
+      - name: Run agent (one pass)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: python -m trading_hypothesis_lab.agent --repo "${{ github.repository }}" --issue 5 --once --state runs/agent_state.json
