@@ -141,11 +141,7 @@ def _test_indicator_value_over_range(
     indicator_name = _guess_indicator(claim.statement)
     trigger = _guess_trigger(claim.statement)  # e.g. ("rsi", "<", 30) or ("price", ">", "MA")
 
-    mcp.call("chart_set_symbol", {"symbol": symbol})
-    mcp.call("chart_set_timeframe", {"timeframe": timeframe})
-
-    ohlcv = mcp.call("data_get_ohlcv", {"summary": False, "limit": config.default_lookback_days})
-    bars = _ohlcv_bars(ohlcv)
+    bars, source = _get_bars(mcp, symbol, timeframe, config)
     if len(bars) < 30:
         return ValidationRun(
             claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="insufficient_data",
@@ -168,6 +164,12 @@ def _test_indicator_value_over_range(
         )
 
     rate = hits / occ
+    caveats = [
+        f"'the claimed outcome' was operationalized as price moving in the claimed direction "
+        f"within {_FORWARD_WINDOW_BARS} bars — a different definition would change the rate"
+    ]
+    if source == "free-yahoo":
+        caveats.append(_FREE_SOURCE_CAVEAT)
     return ValidationRun(
         claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="ok",
         tradingview_query=_query_str(symbol, timeframe, indicator_name, trigger),
@@ -177,10 +179,7 @@ def _test_indicator_value_over_range(
         ),
         occurrences=occ, hit_rate=rate,
         result=f"claimed behavior occurred {hits}/{occ} ({rate:.0%}) of occurrences",
-        caveats=[
-            f"'the claimed outcome' was operationalized as price moving in the claimed direction "
-            f"within {_FORWARD_WINDOW_BARS} bars — a different definition would change the rate"
-        ],
+        caveats=caveats,
     )
 
 
@@ -188,10 +187,7 @@ def _test_level_zone_hit_rate(
     claim: Claim, symbol: str, timeframe: str, mcp: McpClient, config: Config
 ) -> ValidationRun:
     """Check a claim of the shape 'price respects level/zone L'."""
-    mcp.call("chart_set_symbol", {"symbol": symbol})
-    mcp.call("chart_set_timeframe", {"timeframe": timeframe})
-    ohlcv = mcp.call("data_get_ohlcv", {"summary": False, "limit": config.default_lookback_days})
-    bars = _ohlcv_bars(ohlcv)
+    bars, source = _get_bars(mcp, symbol, timeframe, config)
     if len(bars) < 30:
         return ValidationRun(
             claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="insufficient_data",
@@ -201,6 +197,10 @@ def _test_level_zone_hit_rate(
         )
 
     level = _guess_level(claim.statement, bars)
+    if level is None and any(k in claim.statement.lower() for k in ("sma", "ema", "moving average")):
+        # Moving-average claims (e.g. "closes within 1% above the 200-day SMA, then
+        # higher N bars later") have no fixed numeric level — the level is the MA.
+        return _test_ma_zone(claim, symbol, timeframe, bars, source)
     if level is None:
         return ValidationRun(
             claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="error",
@@ -223,6 +223,12 @@ def _test_level_zone_hit_rate(
 
     rate = reversed_count / occ
     broke = occ - reversed_count
+    caveats = [
+        f"'approached' = within {_LEVEL_TOLERANCE:.1%} of the level; 'held' = price closed back on the "
+        f"prior side within {_FORWARD_WINDOW_BARS} bars — a different definition would change the rate"
+    ]
+    if source == "free-yahoo":
+        caveats.append(_FREE_SOURCE_CAVEAT)
     return ValidationRun(
         claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="ok",
         tradingview_query=f"{symbol} {timeframe} around {level:g}",
@@ -232,11 +238,113 @@ def _test_level_zone_hit_rate(
         ),
         occurrences=occ, hit_rate=rate,
         result=f"the level held {reversed_count}/{occ} ({rate:.0%}) of the times it was tested",
-        caveats=[
-            f"'approached' = within {_LEVEL_TOLERANCE:.1%} of the level; 'held' = price closed back on the "
-            f"prior side within {_FORWARD_WINDOW_BARS} bars — a different definition would change the rate"
-        ],
+        caveats=caveats,
     )
+
+
+def _test_ma_zone(claim: Claim, symbol: str, timeframe: str, bars: list[dict], source: str) -> ValidationRun:
+    """Test a claim of the shape 'price within X% above/below MA(N) → move in direction D
+    after W bars'. The moving average is the level; no fixed price number needed."""
+    s = claim.statement.lower()
+    period = _parse_ma_period(claim.statement)
+    closes = [b["close"] for b in bars if b.get("close") is not None]
+    series = _compute_ema(closes, period) if "ema" in s else _compute_sma(closes, period)
+    # tolerance: "within 1%" → 1%; default 1%
+    m = re.search(r"within\s+(\d+(?:\.\d+)?)\s*%", s)
+    tol = (float(m.group(1)) / 100.0) if m else 0.01
+    m = re.search(r"(\d{1,3})\s+(?:trading\s+|business\s+)?(?:days?|bars?|candles?)\s+(?:later|after|forward)", s)
+    horizon = int(m.group(1)) if m else _FORWARD_WINDOW_BARS
+    above = ("above" in s) or ("higher" in s and "below" not in s)
+    want_up = "higher" in s or "rise" in s or "rally" in s or "bullish" in s
+    want_down = "lower" in s or "fall" in s or "drop" in s or "bearish" in s
+    if not (want_up or want_down):
+        want_up = True
+    occ = hits = 0
+    for i in range(len(bars) - horizon):
+        ma = series[i] if i < len(series) else None
+        if ma is None or ma <= 0:
+            continue
+        c = bars[i]["close"]
+        dist = (c - ma) / ma
+        near = (0 <= dist <= tol) if above else (-tol <= dist <= 0)
+        if not near:
+            continue
+        occ += 1
+        fwd = bars[i + horizon]["close"]
+        if (want_up and fwd > c) or (want_down and fwd < c):
+            hits += 1
+    kind = "EMA" if "ema" in s else "SMA"
+    if occ == 0:
+        return ValidationRun(
+            claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="insufficient_data",
+            tradingview_query=f"{symbol} {timeframe} around {kind}({period})",
+            data_summary=f"price never came within {tol:.1%} {'above' if above else 'below'} {kind}({period}) in {len(bars)} bars",
+            occurrences=0, hit_rate=None,
+            result=f"price never tested {kind}({period}) within {tol:.1%} in the window", caveats=[],
+        )
+    rate = hits / occ
+    caveats = [
+        f"{kind}({period}) computed on {timeframe} bars (period = bars on the tested timeframe); "
+        f"'held' = close moved in the claimed direction {horizon} bars later — a different window would change the rate"
+    ]
+    if source == "free-yahoo":
+        caveats.append(_FREE_SOURCE_CAVEAT)
+    return ValidationRun(
+        claim_id=claim.id, test_type=claim.test_type, timeframe=timeframe, status="ok",
+        tradingview_query=f"{symbol} {timeframe} around {kind}({period})",
+        data_summary=(
+            f"{symbol} {timeframe}, last {len(bars)} bars: price within {tol:.1%} {'above' if above else 'below'} "
+            f"{kind}({period}) on {occ} occasions; moved {('up' if want_up else 'down')} {horizon} bars later {hits} times"
+        ),
+        occurrences=occ, hit_rate=rate,
+        result=f"claimed behavior occurred {hits}/{occ} ({rate:.0%}) of occurrences",
+        caveats=caveats,
+    )
+
+
+_FREE_SOURCE_CAVEAT = (
+    "OHLCV came from free Yahoo Finance data because the TradingView MCP is not configured "
+    "(intraday history is capped: 1m ≈ 7 days)"
+)
+
+
+def _get_bars(mcp: McpClient, symbol: str, timeframe: str, config: Config) -> tuple[list[dict], str]:
+    """Return (bars, source). Tries TradingView MCP first; falls back to free Yahoo
+    OHLCV when the MCP is not configured / unreachable / returns too little data."""
+    try:
+        mcp.call("chart_set_symbol", {"symbol": symbol})
+        mcp.call("chart_set_timeframe", {"timeframe": timeframe})
+        ohlcv = mcp.call("data_get_ohlcv", {"summary": False, "limit": config.default_lookback_days})
+        bars = _ohlcv_bars(ohlcv)
+        if len(bars) >= 30:
+            return bars, "tradingview-mcp"
+    except Exception:  # noqa: BLE001 — McpError or a bad payload → try free data
+        pass
+    return _free_bars(symbol, timeframe), "free-yahoo"
+
+
+def _free_bars(symbol: str, timeframe: str) -> list[dict]:
+    """Free Yahoo OHLCV bars via freedata (never raises)."""
+    try:
+        from . import freedata
+
+        df = freedata.fetch_ohlcv(symbol, timeframe)
+    except Exception:  # noqa: BLE001
+        df = None
+    if df is None or getattr(df, "empty", True):
+        return []
+    bars: list[dict] = []
+    for ts, row in df.iterrows():
+        try:
+            bars.append({
+                "time": int(ts.timestamp()) if hasattr(ts, "timestamp") else 0,
+                "open": float(row["open"]), "high": float(row["high"]),
+                "low": float(row["low"]), "close": float(row["close"]),
+                "volume": float(row.get("volume", 0) or 0),
+            })
+        except Exception:  # noqa: BLE001
+            continue
+    return bars
 
 
 # ---------------------------------------------------------------------------
@@ -253,6 +361,15 @@ def _resolve_symbol(instrument: str, mcp: McpClient, config: Config) -> str | No
         sym = _first_symbol(res)
         if sym:
             return sym
+    # No TradingView MCP: keep the instrument symbol as-is; freedata maps it to a
+    # Yahoo ticker (e.g. SPY → SPY, BINANCE:BTCUSDT → BTC-USD).
+    try:
+        from . import freedata
+
+        if freedata.resolve_ticker(instrument):
+            return _normalize_instrument(instrument)
+    except Exception:  # noqa: BLE001
+        pass
     return None
 
 
@@ -452,6 +569,11 @@ _INSTRUMENT_NUMBER_PATTERNS = [
     # MA-period patterns: "200-day", "50-week", "20-period" etc. — the number is a
     # period count, not a price level. Strip before scanning for price levels.
     r"\b\d{1,4}[-\s](?:day|week|month|period|bar|candle)s?\b",
+    # Percentages (hit rates, thresholds) and holding horizons ("10 trading days later")
+    # are not price levels either.
+    r"\b\d+(?:\.\d+)?\s*%",
+    r"\b\d{1,3}\s+(?:trading\s+|business\s+)?(?:days?|weeks?|months?|bars?|candles?)\b",
+    r"\b\d+\s+(?:occurrences?|times?|trades?|years?|samples?|cases?)\b",
     r"\b(?:daily|weekly|monthly)\b",
     # Q1/Q2/Q3/Q4 quarter references and year references contain no price information.
     r"\bQ[1-4]\b",
