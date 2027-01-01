@@ -318,6 +318,17 @@ def main(argv: list[str] | None = None) -> int:
     if str(args.timeframe).strip().lower() in ("auto", "", "claim"):
         args.timeframe = None
 
+    # Without an LLM backend the pipeline can only return "couldn't analyze" — don't
+    # post that as a verdict. (e.g. a CI run before the repo secret is configured.)
+    try:
+        from . import llm as _llm
+
+        if _llm.available_backend() is None:
+            print("[agent] no LLM backend configured (DEEPSEEK_API_KEY / GEMINI_API_KEY / ANTHROPIC_API_KEY) — skipping this pass without replying", flush=True)
+            return 0
+    except Exception:  # noqa: BLE001
+        pass
+
     token = get_token()
     if not token and not args.dry_run:
         print("[agent] no GITHUB_TOKEN / GH_TOKEN and no stored credential found", file=sys.stderr)
